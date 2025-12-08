@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spotify → LinkedIn Status Sync</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1DB954 0%, #191414 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+        
+        h1 {
+            color: #191414;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .auth-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 12px;
+        }
+        
+        .auth-section h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .status {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ccc;
+        }
+        
+        .status.connected {
+            background: #1DB954;
+        }
+        
+        button {
+            background: #1DB954;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        button:hover {
+            background: #1ed760;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(29, 185, 84, 0.4);
+        }
+        
+        button.linkedin {
+            background: #0077B5;
+        }
+        
+        button.linkedin:hover {
+            background: #006399;
+            box-shadow: 0 4px 12px rgba(0, 119, 181, 0.4);
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .now-playing {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 12px;
+        }
+        
+        .track-info {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .album-art {
+            width: 80px;
+            height: 80px;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+        
+        .track-details h3 {
+            font-size: 16px;
+            margin-bottom: 5px;
+            color: #191414;
+        }
+        
+        .track-details p {
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .post-section {
+            margin-top: 15px;
+        }
+        
+        textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 14px;
+            resize: vertical;
+            min-height: 80px;
+            margin-bottom: 10px;
+        }
+        
+        textarea:focus {
+            outline: none;
+            border-color: #1DB954;
+        }
+        
+        .message {
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 15px;
+            font-size: 14px;
+        }
+        
+        .message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎵 Spotify → LinkedIn</h1>
+        <p class="subtitle">Share your currently playing music on LinkedIn</p>
+        
+        <div class="auth-section">
+            <h2>
+                <span class="status" id="spotify-status"></span>
+                Spotify Connection
+            </h2>
+            <button id="spotify-connect" onclick="connectSpotify()">Connect Spotify</button>
+        </div>
+        
+        <div class="auth-section">
+            <h2>
+                <span class="status" id="linkedin-status"></span>
+                LinkedIn Connection
+            </h2>
+            <button class="linkedin" id="linkedin-connect" onclick="connectLinkedIn()">Connect LinkedIn</button>
+        </div>
+        
+        <div class="now-playing hidden" id="now-playing">
+            <h2 style="margin-bottom: 15px; font-size: 18px;">Now Playing</h2>
+            <div class="track-info" id="track-info"></div>
+            
+            <div class="post-section">
+                <textarea id="post-text" placeholder="Write your LinkedIn post..."></textarea>
+                <button class="linkedin" onclick="postToLinkedIn()">Post to LinkedIn</button>
+            </div>
+        </div>
+        
+        <div id="message-container"></div>
+        
+        <button style="margin-top: 20px; width: 100%;" onclick="fetchNowPlaying()" id="fetch-btn">
+            Check What's Playing
+        </button>
+    </div>
+    
+    <script>
+        let currentTrack = null;
+        
+        async function checkStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const status = await response.json();
+                
+                document.getElementById('spotify-status').classList.toggle('connected', status.spotify);
+                document.getElementById('linkedin-status').classList.toggle('connected', status.linkedin);
+                
+                document.getElementById('spotify-connect').textContent = 
+                    status.spotify ? '✓ Connected' : 'Connect Spotify';
+                document.getElementById('linkedin-connect').textContent = 
+                    status.linkedin ? '✓ Connected' : 'Connect LinkedIn';
+                    
+                document.getElementById('fetch-btn').disabled = !status.spotify;
+            } catch (error) {
+                console.error('Status check failed:', error);
+            }
+        }
+        
+        function connectSpotify() {
+            window.location.href = '/login';
+        }
+        
+        function connectLinkedIn() {
+            window.location.href = '/linkedin/login';
+        }
+        
+        async function fetchNowPlaying() {
+            try {
+                const response = await fetch('/api/now-playing');
+                const data = await response.json();
+                
+                if (data.error) {
+                    showMessage(data.error, 'error');
+                    return;
+                }
+                
+                if (!data.is_playing) {
+                    showMessage('No track currently playing on Spotify', 'error');
+                    document.getElementById('now-playing').classList.add('hidden');
+                    return;
+                }
+                
+                currentTrack = data;
+                displayTrack(data);
+            } catch (error) {
+                showMessage('Failed to fetch currently playing track', 'error');
+                console.error(error);
+            }
+        }
+        
+        function displayTrack(track) {
+            const trackInfo = document.getElementById('track-info');
+            trackInfo.innerHTML = `
+                <img src="${track.album_art}" alt="Album art" class="album-art">
+                <div class="track-details">
+                    <h3>${track.track_name}</h3>
+                    <p>${track.artist}</p>
+                    <p style="color: #999; font-size: 12px;">${track.album}</p>
+                </div>
+            `;
+            
+            const defaultText = `🎵 Currently listening to "${track.track_name}" by ${track.artist}\n\n#NowPlaying #Music`;
+            document.getElementById('post-text').value = defaultText;
+            
+            document.getElementById('now-playing').classList.remove('hidden');
+        }
+        
+        async function postToLinkedIn() {
+            const text = document.getElementById('post-text').value.trim();
+            
+            if (!text) {
+                showMessage('Please enter some text for your post', 'error');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/post-to-linkedin', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ text })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showMessage('Successfully posted to LinkedIn! 🎉', 'success');
+                    document.getElementById('post-text').value = '';
+                } else {
+                    showMessage(data.error || 'Failed to post to LinkedIn', 'error');
+                }
+            } catch (error) {
+                showMessage('Failed to post to LinkedIn', 'error');
+                console.error(error);
+            }
+        }
+        
+        function showMessage(text, type) {
+            const container = document.getElementById('message-container');
+            container.innerHTML = `<div class="message ${type}">${text}</div>`;
+            
+            setTimeout(() => {
+                container.innerHTML = '';
+            }, 5000);
+        }
+        
+        // Check URL params for auth status
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('spotify') === 'connected') {
+            showMessage('Successfully connected to Spotify!', 'success');
+        }
+        if (params.get('linkedin') === 'connected') {
+            showMessage('Successfully connected to LinkedIn!', 'success');
+        }
+        if (params.get('error')) {
+            showMessage('Authentication failed. Please try again.', 'error');
+        }
+        
+        // Initial status check
+        checkStatus();
+        
+        // Auto-refresh status every 10 seconds
+        setInterval(checkStatus, 10000);
+    </script>
+</body>
+</html>
